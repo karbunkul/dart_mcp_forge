@@ -14,34 +14,34 @@ import 'package:mcp_forge/src/mcp_resource_template.dart';
 import 'package:mcp_forge/src/mcp_tool.dart';
 import 'package:stream_channel/stream_channel.dart';
 
+import '../mcp_forge.dart';
+
 base class McpForge {
   final String name;
   final String version;
   final bool debug;
-  final List<McpTool> tools;
-  final List<McpResource> resources;
-  final List<McpResourceTemplate> resourceTemplates;
-  final List<McpPrompt> prompts;
+  final McpTransport _transport;
+
+  final List<McpEntity> _entities;
 
   McpForge({
     required this.name,
     required this.version,
+    required McpTransport transport,
+    this.debug = false,
+    List<McpEntity> autoDiscover = const [],
     List<McpTool> tools = const [],
     List<McpResource> resources = const [],
     List<McpResourceTemplate> resourceTemplates = const [],
     List<McpPrompt> prompts = const [],
-    this.debug = false,
-    List<McpEntity> autoDiscover = const [],
-  }) : tools = [...tools, ..._flatten(autoDiscover).whereType<McpTool>()],
-       resources = [
+  }) : _transport = transport,
+       _entities = _flatten([
+         ...autoDiscover,
+         ...tools,
          ...resources,
-         ..._flatten(autoDiscover).whereType<McpResource>(),
-       ],
-       resourceTemplates = [
          ...resourceTemplates,
-         ..._flatten(autoDiscover).whereType<McpResourceTemplate>(),
-       ],
-       prompts = [...prompts, ..._flatten(autoDiscover).whereType<McpPrompt>()];
+         ...prompts,
+       ]);
 
   static List<McpEntity> _flatten(List<McpEntity> items) {
     final result = <McpEntity>[];
@@ -55,26 +55,13 @@ base class McpForge {
     return result;
   }
 
-  /// Starts the server. Defaults to stdio, but can take a custom [channel] for testing.
-  Future<void> serve({StreamChannel<Map<String, Object?>>? channel}) async {
+  /// Starts the server.
+  Future<void> serve() async {
     return runZoned(
       () async {
-        final StreamChannel<String> stringChannel;
-
-        if (channel == null) {
-          stringChannel = stdioChannel(input: stdin, output: stdout);
-        } else {
-          stringChannel = StreamChannel<String>(
-            channel.stream.map((m) => jsonEncode(m)),
-            StreamSinkTransformer<String, Map<String, Object?>>.fromHandlers(
-              handleData: (data, sink) =>
-                  sink.add(jsonDecode(data) as Map<String, Object?>),
-            ).bind(channel.sink),
-          );
+        await for (final channel in _transport.connections) {
+          _ForgeServer.fromStreamChannel(channel, this);
         }
-
-        final server = _ForgeServer.fromStreamChannel(stringChannel, this);
-        return server.done;
       },
       zoneSpecification: ZoneSpecification(
         print: (self, parent, zone, line) {
@@ -119,9 +106,13 @@ final class _ForgeServer extends MCPServer
 
     final result = await super.initialize(request);
 
-    // ResourcesSupport already sets listChanged and subscribe to true if mixed in.
-    // We only need to ensure completions are advertised if we have prompts or templates.
-    if (_forge.prompts.isNotEmpty || _forge.resourceTemplates.isNotEmpty) {
+    // Advertize completions if we have prompts or templates.
+    final hasPrompts = _forge._entities.whereType<McpPrompt>().isNotEmpty;
+    final hasTemplates = _forge._entities
+        .whereType<McpResourceTemplate>()
+        .isNotEmpty;
+
+    if (hasPrompts || hasTemplates) {
       if (result.capabilities.completions == null) {
         result.capabilities.completions = Completions();
       }
@@ -136,10 +127,10 @@ final class _ForgeServer extends MCPServer
 
     if (ref.isPrompt) {
       final promptRef = PromptReference.fromMap(ref as Map<String, Object?>);
-      final prompt = _forge.prompts.cast<McpPrompt?>().firstWhere(
-        (p) => p?.name == promptRef.name,
-        orElse: () => null,
-      );
+      final prompt = _forge._entities
+          .whereType<McpPrompt>()
+          .cast<McpPrompt?>()
+          .firstWhere((p) => p?.name == promptRef.name, orElse: () => null);
       if (prompt != null) {
         return await prompt.onComplete(request);
       }
@@ -147,7 +138,8 @@ final class _ForgeServer extends MCPServer
 
     if (ref.isResource) {
       final resRef = ResourceReference.fromMap(ref as Map<String, Object?>);
-      final template = _forge.resourceTemplates
+      final template = _forge._entities
+          .whereType<McpResourceTemplate>()
           .cast<McpResourceTemplate?>()
           .firstWhere((t) {
             if (t == null) return false;
@@ -162,7 +154,7 @@ final class _ForgeServer extends MCPServer
   }
 
   void _registerTools() {
-    for (final tool in _forge.tools) {
+    for (final tool in _forge._entities.whereType<McpTool>()) {
       registerTool(
         Tool(
           name: tool.name,
@@ -175,7 +167,7 @@ final class _ForgeServer extends MCPServer
   }
 
   void _registerResources() {
-    for (final resource in _forge.resources) {
+    for (final resource in _forge._entities.whereType<McpResource>()) {
       addResource(
         Resource(
           uri: resource.uri,
@@ -189,7 +181,7 @@ final class _ForgeServer extends MCPServer
   }
 
   void _registerResourceTemplates() {
-    for (final template in _forge.resourceTemplates) {
+    for (final template in _forge._entities.whereType<McpResourceTemplate>()) {
       addResourceTemplate(
         ResourceTemplate(
           uriTemplate: template.uriTemplate,
@@ -207,7 +199,7 @@ final class _ForgeServer extends MCPServer
   }
 
   void _registerPrompts() {
-    for (final prompt in _forge.prompts) {
+    for (final prompt in _forge._entities.whereType<McpPrompt>()) {
       addPrompt(
         Prompt(
           name: prompt.name,

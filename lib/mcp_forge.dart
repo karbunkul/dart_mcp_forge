@@ -35,3 +35,4 @@ export 'src/mcp_tool.dart';
 export 'src/mcp_resource.dart';
 export 'src/mcp_resource_template.dart';
 export 'src/mcp_prompt.dart';
+export 'src/mcp_transport.dart';
