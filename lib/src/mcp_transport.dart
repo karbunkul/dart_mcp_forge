@@ -1,37 +1,45 @@
 import 'dart:async';
-import 'dart:io';
-import 'package:dart_mcp/stdio.dart';
 import 'package:stream_channel/stream_channel.dart';
+import 'transports/transports.dart';
 
-/// Абстрактный интерфейс для транспорта MCP.
-abstract base class McpTransport {
-  /// Поток входящих подключений.
+/// Abstract interface for MCP transport.
+///
+/// Transport handles the communication layer between MCP clients and servers.
+/// It provides a stream of [StreamChannel]s representing individual connections.
+abstract class McpTransport {
+  McpTransport();
+
+  /// Stream of incoming connections.
+  ///
+  /// Each connection is represented as a [StreamChannel] of strings.
   Stream<StreamChannel<String>> get connections;
 
-  /// Закрывает транспорт и освобождает ресурсы.
+  /// Closes the transport and releases any allocated resources.
   Future<void> close();
 
-  /// Создает стандартный транспорт через stdio.
+  /// Creates a standard transport using stdio.
+  ///
+  /// This is typically used for local MCP servers started by a client.
+  ///
+  /// Example:
+  /// ```dart
+  /// final transport = McpTransport.stdio();
+  /// ```
   factory McpTransport.stdio() = McpStdioTransport;
-}
 
-/// Реализация транспорта через стандартные потоки ввода-вывода.
-base class McpStdioTransport implements McpTransport {
-  final _controller = StreamController<StreamChannel<String>>();
-  bool _isClosed = false;
-
-  McpStdioTransport() {
-    // В stdio у нас всего одно "подключение", которое живет до конца процесса
-    _controller.add(stdioChannel(input: stdin, output: stdout));
-  }
-
-  @override
-  Stream<StreamChannel<String>> get connections => _controller.stream;
-
-  @override
-  Future<void> close() async {
-    if (_isClosed) return;
-    _isClosed = true;
-    await _controller.close();
-  }
+  /// Creates an HTTP transport using Server-Sent Events (SSE) for downstream
+  /// and HTTP POST for upstream.
+  ///
+  /// [address] can be an [InternetAddress] or a [String].
+  ///
+  /// Example:
+  /// ```dart
+  /// final transport = McpTransport.sse('localhost', 8080);
+  /// ```
+  factory McpTransport.sse(
+    dynamic address,
+    int port, {
+    String ssePath,
+    String messagePath,
+  }) = McpSseTransport;
 }

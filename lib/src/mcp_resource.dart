@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'package:dart_mcp/server.dart';
 
-import 'package:mcp_forge/src/mcp_entity.dart';
-import 'package:mcp_forge/src/mcp_context.dart';
+import 'package:mcp_forge/mcp_forge.dart';
 
 /// Declarative resource definition for MCP Forge.
 /// Resources are "nouns" - data that the AI can read.

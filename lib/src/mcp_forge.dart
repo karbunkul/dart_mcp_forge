@@ -1,47 +1,61 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:convert';
 
-import 'package:async/async.dart';
 import 'package:dart_mcp/server.dart';
-import 'package:dart_mcp/stdio.dart';
-import 'package:mcp_forge/src/mcp_bundle.dart';
-import 'package:mcp_forge/src/mcp_context.dart';
-import 'package:mcp_forge/src/mcp_entity.dart';
-import 'package:mcp_forge/src/mcp_prompt.dart';
-import 'package:mcp_forge/src/mcp_resource.dart';
-import 'package:mcp_forge/src/mcp_resource_template.dart';
-import 'package:mcp_forge/src/mcp_tool.dart';
+import 'package:mcp_forge/mcp_forge.dart';
 import 'package:stream_channel/stream_channel.dart';
 
-import '../mcp_forge.dart';
-
+/// The main entry point for creating and running a Model Context Protocol (MCP) server.
+///
+/// `McpForge` orchestrates tools, resources, and prompts, providing a high-level
+/// API to build MCP-compliant servers.
+///
+/// Example:
+/// ```dart
+/// void main() async {
+///   final forge = McpForge(
+///     name: 'example_server',
+///     version: '1.0.0',
+///     transport: .stdio(),
+///     autoDiscover: [MyCustomTool()],
+///   );
+///
+///   await forge.serve();
+/// }
+/// ```
 base class McpForge {
+  /// The name of the MCP server implementation.
   final String name;
+
+  /// The version of the MCP server implementation.
   final String version;
+
+  /// Whether to enable debug logging.
   final bool debug;
+
   final McpTransport _transport;
 
   final List<McpEntity> _entities;
 
+  /// Creates a new [McpForge] instance.
+  ///
+  /// * [name]: The name of your server.
+  /// * [version]: The version of your server.
+  /// * [transport]: The communication layer to use (e.g., `StdioTransport`).
+  /// * [debug]: If `true`, sets the logging level to debug.
+  /// * [autoDiscover]: A list of [McpEntity] (including [McpBundle]) to register.
+  /// * [tools]: A list of [McpTool] to register.
+  /// * [resources]: A list of [McpResource] to register.
+  /// * [resourceTemplates]: A list of [McpResourceTemplate] to register.
+  /// * [prompts]: A list of [McpPrompt] to register.
   McpForge({
     required this.name,
     required this.version,
     required McpTransport transport,
     this.debug = false,
     List<McpEntity> autoDiscover = const [],
-    List<McpTool> tools = const [],
-    List<McpResource> resources = const [],
-    List<McpResourceTemplate> resourceTemplates = const [],
-    List<McpPrompt> prompts = const [],
   }) : _transport = transport,
-       _entities = _flatten([
-         ...autoDiscover,
-         ...tools,
-         ...resources,
-         ...resourceTemplates,
-         ...prompts,
-       ]);
+       _entities = _flatten([...autoDiscover]);
 
   static List<McpEntity> _flatten(List<McpEntity> items) {
     final result = <McpEntity>[];
@@ -55,7 +69,11 @@ base class McpForge {
     return result;
   }
 
-  /// Starts the server.
+  /// Starts the MCP server and begins listening for incoming connections.
+  ///
+  /// This method uses [runZoned] to capture and redirect `print` statements to
+  /// `stderr`, ensuring that they don't interfere with the MCP protocol
+  /// communication on `stdout`.
   Future<void> serve() async {
     return runZoned(
       () async {
@@ -72,7 +90,11 @@ base class McpForge {
   }
 }
 
-/// Internal server implementation that orchestrates MCP capabilities
+/// Internal server implementation that orchestrates MCP capabilities.
+///
+/// This class extends [MCPServer] and mixes in support for tools, logging,
+/// resources, prompts, and completions. It acts as the bridge between
+/// the high-level [McpForge] configuration and the underlying [MCPServer].
 final class _ForgeServer extends MCPServer
     with
         ToolsSupport,
@@ -83,6 +105,7 @@ final class _ForgeServer extends MCPServer
   final McpForge _forge;
   late final ForgeContext _context;
 
+  /// Creates a [_ForgeServer] from a [StreamChannel].
   _ForgeServer.fromStreamChannel(StreamChannel<String> channel, this._forge)
     : super.fromStreamChannel(
         channel,
@@ -153,6 +176,7 @@ final class _ForgeServer extends MCPServer
     return CompleteResult(completion: Completion(values: []));
   }
 
+  /// Registers all tools defined in the [McpForge] configuration.
   void _registerTools() {
     for (final tool in _forge._entities.whereType<McpTool>()) {
       registerTool(
@@ -166,6 +190,7 @@ final class _ForgeServer extends MCPServer
     }
   }
 
+  /// Registers all static resources defined in the [McpForge] configuration.
   void _registerResources() {
     for (final resource in _forge._entities.whereType<McpResource>()) {
       addResource(
@@ -180,6 +205,7 @@ final class _ForgeServer extends MCPServer
     }
   }
 
+  /// Registers all resource templates defined in the [McpForge] configuration.
   void _registerResourceTemplates() {
     for (final template in _forge._entities.whereType<McpResourceTemplate>()) {
       addResourceTemplate(
@@ -198,6 +224,7 @@ final class _ForgeServer extends MCPServer
     }
   }
 
+  /// Registers all prompts defined in the [McpForge] configuration.
   void _registerPrompts() {
     for (final prompt in _forge._entities.whereType<McpPrompt>()) {
       addPrompt(
@@ -211,6 +238,10 @@ final class _ForgeServer extends MCPServer
     }
   }
 
+  /// Helper to extract parameters from a URI based on a template.
+  ///
+  /// Returns a map of parameter names to values if the URI matches the template,
+  /// otherwise returns `null`.
   Map<String, String>? _extractParameters(String template, String uri) {
     final paramNames = <String>[];
     final regExpSource = template.replaceAllMapped(RegExp(r'\{(\w+)\}'), (

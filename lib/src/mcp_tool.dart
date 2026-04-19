@@ -1,9 +1,6 @@
 import 'dart:async';
 
-import 'package:dart_mcp/server.dart';
-
-import 'package:mcp_forge/src/mcp_entity.dart';
-import 'package:mcp_forge/src/mcp_context.dart';
+import 'package:mcp_forge/mcp_forge.dart';
 
 /// Declarative tool definition
 abstract base class McpTool implements McpEntity {

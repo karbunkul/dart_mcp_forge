@@ -1,8 +1,5 @@
 import 'dart:async';
-import 'package:dart_mcp/server.dart';
-
-import 'package:mcp_forge/src/mcp_entity.dart';
-import 'package:mcp_forge/src/mcp_context.dart';
+import 'package:mcp_forge/mcp_forge.dart';
 
 /// Declarative prompt definition for MCP Forge.
 /// Prompts are templates that guide the AI on how to use tools and resources.

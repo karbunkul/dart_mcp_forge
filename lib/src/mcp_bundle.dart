@@ -1,4 +1,4 @@
-import 'package:mcp_forge/src/mcp_entity.dart';
+import 'package:mcp_forge/mcp_forge.dart';
 
 /// A logical grouping of MCP entities (Tools, Resources, Prompts, or even other Bundles)
 class McpBundle implements McpEntity {
