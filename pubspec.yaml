@@ -1,0 +1,19 @@
+name: mcp_forge
+description: "A new Flutter project."
+version: 0.0.1
+homepage:
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dart_mcp: ^0.5.0
+  http: ^1.6.0
+  sqflite_common_ffi: ^2.3.0
+  path: ^1.9.0
+
+dev_dependencies:
+  test: ^1.1.0
+  lints: ^6.0.0
