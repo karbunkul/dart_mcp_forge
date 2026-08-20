@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:dart_mcp/server.dart';
 
 /// Context provided to MCP handlers to access client-side capabilities
@@ -15,6 +16,9 @@ abstract interface class McpContext {
 
   /// Whether the client supports sampling (createMessage).
   bool get supportsSampling;
+
+  /// Log a message to the client.
+  void log(LoggingLevel level, Object data, {String? logger});
 }
 
 /// Internal implementation of [McpContext] that wraps a [_ForgeServer].
@@ -39,4 +43,12 @@ class ForgeContext implements McpContext {
 
   @override
   bool get supportsSampling => _server.clientCapabilities.sampling != null;
+
+  @override
+  void log(LoggingLevel level, Object data, {String? logger}) {
+    final server = _server;
+    if (server is LoggingSupport) {
+      server.log(level, data, logger: logger);
+    }
+  }
 }

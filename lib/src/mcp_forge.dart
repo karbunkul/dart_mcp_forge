@@ -30,6 +30,10 @@ base class McpForge {
   /// The version of the MCP server implementation.
   final String version;
 
+  /// Instructions for how to use this server, which are given to the client.
+  /// These may be used by the client to populate a system prompt.
+  final String? instructions;
+
   /// Whether to enable debug logging.
   final bool debug;
 
@@ -41,16 +45,14 @@ base class McpForge {
   ///
   /// * [name]: The name of your server.
   /// * [version]: The version of your server.
+  /// * [instructions]: Instructions for how to use this server (hint for the LLM).
   /// * [transport]: The communication layer to use (e.g., `StdioTransport`).
   /// * [debug]: If `true`, sets the logging level to debug.
   /// * [autoDiscover]: A list of [McpEntity] (including [McpBundle]) to register.
-  /// * [tools]: A list of [McpTool] to register.
-  /// * [resources]: A list of [McpResource] to register.
-  /// * [resourceTemplates]: A list of [McpResourceTemplate] to register.
-  /// * [prompts]: A list of [McpPrompt] to register.
   McpForge({
     required this.name,
     required this.version,
+    this.instructions,
     required McpTransport transport,
     this.debug = false,
     List<McpEntity> autoDiscover = const [],
@@ -106,13 +108,13 @@ final class _ForgeServer extends MCPServer
   late final ForgeContext _context;
 
   /// Creates a [_ForgeServer] from a [StreamChannel].
-  _ForgeServer.fromStreamChannel(StreamChannel<String> channel, this._forge)
+  _ForgeServer.fromStreamChannel(super.channel, this._forge)
     : super.fromStreamChannel(
-        channel,
         implementation: Implementation(
           name: _forge.name,
           version: _forge.version,
         ),
+        instructions: _forge.instructions,
       ) {
     _context = ForgeContext(this);
     if (_forge.debug) {
@@ -129,16 +131,14 @@ final class _ForgeServer extends MCPServer
 
     final result = await super.initialize(request);
 
-    // Advertize completions if we have prompts or templates.
+    // Advertise completions if we have prompts or templates.
     final hasPrompts = _forge._entities.whereType<McpPrompt>().isNotEmpty;
     final hasTemplates = _forge._entities
         .whereType<McpResourceTemplate>()
         .isNotEmpty;
 
     if (hasPrompts || hasTemplates) {
-      if (result.capabilities.completions == null) {
-        result.capabilities.completions = Completions();
-      }
+      result.capabilities.completions ??= Completions();
     }
 
     return result;
@@ -160,7 +160,9 @@ final class _ForgeServer extends MCPServer
     }
 
     if (ref.isResource) {
-      final resRef = ResourceReference.fromMap(ref as Map<String, Object?>);
+      final resRef = ResourceTemplateReference.fromMap(
+        ref as Map<String, Object?>,
+      );
       final template = _forge._entities
           .whereType<McpResourceTemplate>()
           .cast<McpResourceTemplate?>()
@@ -244,14 +246,22 @@ final class _ForgeServer extends MCPServer
   /// otherwise returns `null`.
   Map<String, String>? _extractParameters(String template, String uri) {
     final paramNames = <String>[];
-    final regExpSource = template.replaceAllMapped(RegExp(r'\{(\w+)\}'), (
-      match,
-    ) {
-      paramNames.add(match.group(1)!);
-      return r'([^/]+)';
-    });
+    final placeholderRegex = RegExp(r'\{(\w+)\}');
 
-    final regExp = RegExp('^$regExpSource\$');
+    final literalParts = template.split(placeholderRegex);
+    final placeholderMatches = placeholderRegex.allMatches(template).toList();
+
+    final buffer = StringBuffer('^');
+    for (var i = 0; i < literalParts.length; i++) {
+      buffer.write(RegExp.escape(literalParts[i]));
+      if (i < placeholderMatches.length) {
+        paramNames.add(placeholderMatches[i].group(1)!);
+        buffer.write(r'([^/]+)');
+      }
+    }
+    buffer.write(r'$');
+
+    final regExp = RegExp(buffer.toString());
     final match = regExp.firstMatch(uri);
     if (match == null) return null;
 

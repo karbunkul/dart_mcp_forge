@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:mcp_forge/mcp_forge.dart';
 
 /// Declarative prompt definition for MCP Forge.
@@ -11,7 +12,7 @@ abstract base class McpPrompt implements McpEntity {
   String? get description;
 
   /// Optional arguments that the user can provide to the prompt.
-  List<PromptArgument>? get arguments;
+  List<PromptArgument>? get arguments => [];
 
   /// Logic to generate the prompt messages.
   FutureOr<GetPromptResult> onGet(GetPromptRequest request, McpContext context);
